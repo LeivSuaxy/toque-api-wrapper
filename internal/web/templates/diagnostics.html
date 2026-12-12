@@ -10,7 +10,7 @@
     <div class="row">
       <button type="button" class="ghost" data-reload>Actualizar</button>
       {{if .Diagnostics.CollectorAvailable}}
-      <form method="post" action="/admin/diagnostics/collect" class="inline" data-confirm="¿Ejecutar la recolección de ElToque ahora?">
+      <form method="post" action="/admin/diagnostics/collect" class="inline" data-confirm="¿Ejecutar la recolección de todas las plataformas ahora?">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button type="submit">Recolectar ahora</button>
       </form>
@@ -25,6 +25,11 @@
     <div class="card stat">
       <span class="muted">Tasas</span>
       <strong>{{.Diagnostics.Summary.RatesCount}}</strong>
+      <span class="muted">registros v1</span>
+    </div>
+    <div class="card stat">
+      <span class="muted">Tasas v2</span>
+      <strong>{{.Diagnostics.Summary.PlatformRatesCount}}</strong>
       <span class="muted">registros</span>
     </div>
     <div class="card stat">
@@ -58,8 +63,28 @@
   </section>
 
   <section class="card">
+    <h2>Estado de QvaPay</h2>
+    {{if .Diagnostics.QvaPayEnabled}}
+    <div class="kv">
+      <span class="muted">Endpoint</span><code>{{.Diagnostics.QvaPayBaseURL}}</code>
+      <span class="muted">Intervalo</span><span>{{.Diagnostics.QvaPayFetchInterval}}</span>
+    </div>
+    {{else}}
+    <p class="muted">QvaPay está deshabilitado. Define <code>QVAPAY_APP_ID</code> y <code>QVAPAY_APP_SECRET</code> para habilitarlo.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
     <h2>Filtros</h2>
     <form method="get" action="/admin/diagnostics" class="row">
+      <label>Plataforma
+        <select name="platform">
+          <option value="">Todas</option>
+          {{range .Diagnostics.Platforms}}
+          <option value="{{.}}" {{if eq . $.Diagnostics.Platform}}selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </label>
       <label>Moneda
         <select name="currency">
           <option value="">Todas</option>
@@ -142,12 +167,87 @@
   </section>
 
   <section class="card">
+    <h2>Últimas tasas por plataforma (v2)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Plataforma</th>
+            <th>Moneda</th>
+            <th>Nombre</th>
+            <th>Tasa</th>
+            <th>Count</th>
+            <th>Ventana</th>
+            <th>Fecha origen</th>
+            <th>Recolectado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Diagnostics.LatestPlatformRates}}
+          <tr>
+            <td>{{.Platform}}</td>
+            <td>{{.CurrencyCode}}</td>
+            <td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td>
+            <td>{{printf "%.4f" .Rate}}</td>
+            <td>{{if .Count}}{{.Count}}{{else}}—{{end}}</td>
+            <td>{{if .WindowHours}}{{.WindowHours}}h{{else}}—{{end}}</td>
+            <td>{{formatDate .SourceDate}}</td>
+            <td>{{formatDate .CollectedAt}}</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="8" class="muted">Sin tasas v2 registradas.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Tasas recientes por plataforma{{if .Diagnostics.Platform}} · {{.Diagnostics.Platform}}{{end}}{{if .Diagnostics.Currency}} · {{.Diagnostics.Currency}}{{end}}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Plataforma</th>
+            <th>Moneda</th>
+            <th>Nombre</th>
+            <th>Tasa</th>
+            <th>Count</th>
+            <th>Ventana</th>
+            <th>Fecha origen</th>
+            <th>Source TS</th>
+            <th>Recolectado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Diagnostics.RecentPlatformRates}}
+          <tr>
+            <td>{{.Platform}}</td>
+            <td>{{.CurrencyCode}}</td>
+            <td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td>
+            <td>{{printf "%.4f" .Rate}}</td>
+            <td>{{if .Count}}{{.Count}}{{else}}—{{end}}</td>
+            <td>{{if .WindowHours}}{{.WindowHours}}h{{else}}—{{end}}</td>
+            <td>{{formatDate .SourceDate}}</td>
+            <td>{{.SourceTS}}</td>
+            <td>{{formatDate .CollectedAt}}</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="9" class="muted">Sin registros.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Errores de sincronización</h2>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th>Fecha</th>
+            <th>Plataforma</th>
             <th>Mensaje</th>
             <th>Detalle</th>
           </tr>
@@ -156,6 +256,7 @@
           {{range .Diagnostics.SyncErrors}}
           <tr>
             <td>{{formatDate .CreatedAt}}</td>
+            <td>{{if .Platform}}{{.Platform}}{{else}}eltoque{{end}}</td>
             <td>{{.Message}}</td>
             <td>
               {{if .Detail}}<details><summary>Ver detalle</summary><pre>{{.Detail}}</pre></details>
@@ -163,7 +264,7 @@
             </td>
           </tr>
           {{else}}
-          <tr><td colspan="3" class="muted">Sin errores de sincronización.</td></tr>
+          <tr><td colspan="4" class="muted">Sin errores de sincronización.</td></tr>
           {{end}}
         </tbody>
       </table>

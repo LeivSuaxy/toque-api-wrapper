@@ -9,6 +9,11 @@ services:
     environment:
       ELTOQUE_API_KEY: ${ELTOQUE_API_KEY:?ELTOQUE_API_KEY is required}
       ELTOQUE_BASE_URL: ${ELTOQUE_BASE_URL:-https://tasas.eltoque.com/v1/trmi}
+      QVAPAY_ENABLED: ${QVAPAY_ENABLED:-}
+      QVAPAY_APP_ID: ${QVAPAY_APP_ID:-}
+      QVAPAY_APP_SECRET: ${QVAPAY_APP_SECRET:-}
+      QVAPAY_BASE_URL: ${QVAPAY_BASE_URL:-https://api.qvapay.com}
+      QVAPAY_FETCH_INTERVAL: ${QVAPAY_FETCH_INTERVAL:-5m}
       PORT: ${PORT:-8080}
       DATABASE_PATH: /data/toque.db
       FETCH_INTERVAL: ${FETCH_INTERVAL:-5m}

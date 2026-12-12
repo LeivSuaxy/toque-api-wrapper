@@ -13,6 +13,7 @@ import (
 	"github.com/LeivSuaxy/toque-api-provider/internal/httpx"
 	"github.com/LeivSuaxy/toque-api-provider/internal/ratelimit"
 	"github.com/LeivSuaxy/toque-api-provider/internal/rates"
+	"github.com/LeivSuaxy/toque-api-provider/internal/ratesv2"
 	"github.com/LeivSuaxy/toque-api-provider/internal/store"
 	"github.com/LeivSuaxy/toque-api-provider/internal/trace"
 	"github.com/LeivSuaxy/toque-api-provider/internal/web"
@@ -26,6 +27,7 @@ type Deps struct {
 	Config    *config.Config
 	Store     *store.Store
 	Rates     *rates.Service
+	RatesV2   *ratesv2.Service
 	Auth      *auth.Manager
 	Sessions  *auth.SessionManager
 	Limiter   *ratelimit.Limiter
@@ -46,6 +48,8 @@ func NewRouter(deps Deps) http.Handler {
 
 	mux.HandleFunc("GET /healthz", deps.health)
 	mux.Handle("GET /v1/rates", deps.protected(http.HandlerFunc(deps.rates)))
+	mux.Handle("GET /v2/rates", deps.protected(http.HandlerFunc(deps.ratesV2)))
+	mux.Handle("GET /v2/platforms", deps.protected(http.HandlerFunc(deps.platformsV2)))
 
 	mux.HandleFunc("GET /admin/login", admin.loginPage)
 	mux.HandleFunc("POST /admin/login", admin.login)

@@ -20,7 +20,7 @@ func TestAdminDiagnosticsPage(t *testing.T) {
 	}
 
 	body := response.Body.String()
-	for _, want := range []string{"Diagnóstico", "Estado de ElToque", "Últimas tasas por moneda", "Peticiones API recientes"} {
+	for _, want := range []string{"Diagnóstico", "Estado de ElToque", "Estado de QvaPay", "Últimas tasas por moneda", "Últimas tasas por plataforma (v2)", "Peticiones API recientes"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q", want)
 		}

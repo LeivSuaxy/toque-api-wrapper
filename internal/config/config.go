@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -15,6 +16,12 @@ import (
 type Config struct {
 	ElToqueAPIKey  string
 	ElToqueBaseURL string
+
+	QvaPayEnabled       bool
+	QvaPayAppID         string
+	QvaPayAppSecret     string
+	QvaPayBaseURL       string
+	QvaPayFetchInterval time.Duration
 
 	DatabasePath string
 	HTTPAddr     string
@@ -49,14 +56,33 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	fetchInterval := getenvDuration("FETCH_INTERVAL", 5*time.Minute)
+	appID := strings.TrimSpace(getenv("QVAPAY_APP_ID", ""))
+	appSecret := strings.TrimSpace(getenv("QVAPAY_APP_SECRET", ""))
+
+	qvaPayEnabled := appID != "" && appSecret != ""
+	if raw := getenv("QVAPAY_ENABLED", ""); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("QVAPAY_ENABLED must be a boolean: %w", err)
+		}
+		qvaPayEnabled = enabled
+	}
+
 	cfg := &Config{
 		ElToqueAPIKey:  getenv("ELTOQUE_API_KEY", ""),
 		ElToqueBaseURL: getenv("ELTOQUE_BASE_URL", "https://tasas.eltoque.com/v1/trmi"),
 
+		QvaPayEnabled:       qvaPayEnabled,
+		QvaPayAppID:         appID,
+		QvaPayAppSecret:     appSecret,
+		QvaPayBaseURL:       getenv("QVAPAY_BASE_URL", "https://api.qvapay.com"),
+		QvaPayFetchInterval: getenvDuration("QVAPAY_FETCH_INTERVAL", fetchInterval),
+
 		DatabasePath: getenv("DATABASE_PATH", "./data/toque.db"),
 		HTTPAddr:     resolveHTTPAddr(),
 
-		FetchInterval: getenvDuration("FETCH_INTERVAL", 5*time.Minute),
+		FetchInterval: fetchInterval,
 		SampleSize:    getenvInt("SAMPLE_SIZE", 25),
 		Retention:     getenvDuration("RETENTION", 30*24*time.Hour),
 
@@ -123,6 +149,19 @@ func (c *Config) Validate() error {
 	if c.APISecretPepper == "" {
 		errs = append(errs, errors.New("API_SECRET_PEPPER is required"))
 	}
+	if (c.QvaPayAppID == "") != (c.QvaPayAppSecret == "") {
+		errs = append(errs, errors.New("QVAPAY_APP_ID and QVAPAY_APP_SECRET must be set together"))
+	}
+	if c.QvaPayEnabled {
+		if c.QvaPayBaseURL == "" {
+			errs = append(errs, errors.New("QVAPAY_BASE_URL is required"))
+		} else if _, err := url.ParseRequestURI(c.QvaPayBaseURL); err != nil {
+			errs = append(errs, fmt.Errorf("QVAPAY_BASE_URL is invalid: %w", err))
+		}
+		if c.QvaPayFetchInterval <= 0 {
+			errs = append(errs, errors.New("QVAPAY_FETCH_INTERVAL must be greater than zero"))
+		}
+	}
 	if c.AdminSessionTTL <= 0 {
 		errs = append(errs, errors.New("ADMIN_SESSION_TTL must be greater than zero"))
 	}
@@ -134,6 +173,14 @@ func (c *Config) Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+func (c *Config) EnabledPlatforms() []string {
+	platforms := []string{"eltoque"}
+	if c.QvaPayEnabled {
+		platforms = append(platforms, "qvapay")
+	}
+	return platforms
 }
 
 func loadDotEnv(path string) error {

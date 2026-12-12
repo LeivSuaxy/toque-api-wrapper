@@ -18,6 +18,7 @@ import (
 	"github.com/LeivSuaxy/toque-api-provider/internal/config"
 	"github.com/LeivSuaxy/toque-api-provider/internal/ratelimit"
 	"github.com/LeivSuaxy/toque-api-provider/internal/rates"
+	"github.com/LeivSuaxy/toque-api-provider/internal/ratesv2"
 	"github.com/LeivSuaxy/toque-api-provider/internal/store"
 	"github.com/LeivSuaxy/toque-api-provider/internal/timeutil"
 	"github.com/LeivSuaxy/toque-api-provider/internal/trace"
@@ -60,6 +61,15 @@ func setupEnv(t *testing.T, rpm, burst int) *testEnv {
 	}); err != nil {
 		t.Fatalf("seed rates: %v", err)
 	}
+	if err := database.UpsertPlatformRates(ctx, []store.PlatformRateRecord{
+		{Platform: "eltoque", CurrencyCode: "USD", Rate: 10, SourceDate: time.Unix(firstTS, 0).UTC().Format(time.RFC3339), SourceTS: firstTS, Metadata: "{}"},
+		{Platform: "eltoque", CurrencyCode: "USD", Rate: 20, SourceDate: time.Unix(secondTS, 0).UTC().Format(time.RFC3339), SourceTS: secondTS, Metadata: "{}"},
+		{Platform: "eltoque", CurrencyCode: "USD", Rate: 30, SourceDate: time.Unix(thirdTS, 0).UTC().Format(time.RFC3339), SourceTS: thirdTS, Metadata: "{}"},
+		{Platform: "eltoque", CurrencyCode: "ECU", Rate: 100, SourceDate: time.Unix(thirdTS, 0).UTC().Format(time.RFC3339), SourceTS: thirdTS, Metadata: "{}"},
+		{Platform: "qvapay", CurrencyCode: "BANK_CUP", Rate: 1115, SourceDate: time.Unix(thirdTS, 0).UTC().Format(time.RFC3339), SourceTS: thirdTS, Metadata: `{"name":"CUP","count":548,"window_hours":24}`},
+	}); err != nil {
+		t.Fatalf("seed platform rates: %v", err)
+	}
 
 	keyID, secret, err := auth.GenerateKey()
 	if err != nil {
@@ -81,6 +91,9 @@ func setupEnv(t *testing.T, rpm, burst int) *testEnv {
 		AdminSessionTTL:         time.Hour,
 		SuperadminUsername:      "admin",
 		SuperadminPassword:      "password",
+		QvaPayEnabled:           true,
+		QvaPayBaseURL:           "https://api.qvapay.com",
+		QvaPayFetchInterval:     5 * time.Minute,
 	}
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -97,6 +110,7 @@ func setupEnv(t *testing.T, rpm, burst int) *testEnv {
 		Config:    cfg,
 		Store:     database,
 		Rates:     rates.NewService(database, 25),
+		RatesV2:   ratesv2.NewService(database, 25, []string{"eltoque", "qvapay"}),
 		Auth:      authManager,
 		Sessions:  sessionManager,
 		Limiter:   limiter,

@@ -7,6 +7,7 @@ import (
 
 type SyncError struct {
 	ID        int64
+	Platform  string
 	CreatedAt string
 	Message   string
 	Detail    string
@@ -39,6 +40,7 @@ type AuthFailureRecord struct {
 
 type DiagnosticsSummary struct {
 	RatesCount          int64
+	PlatformRatesCount  int64
 	APIRequestsCount    int64
 	AuthFailuresCount   int64
 	SyncErrorsCount     int64
@@ -123,7 +125,7 @@ func (s *Store) RecentSyncErrors(ctx context.Context, limit int) ([]SyncError, e
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, created_at, message, COALESCE(detail, '')
+		SELECT id, COALESCE(platform, 'eltoque'), created_at, message, COALESCE(detail, '')
 		FROM sync_errors
 		ORDER BY id DESC
 		LIMIT ?
@@ -136,7 +138,7 @@ func (s *Store) RecentSyncErrors(ctx context.Context, limit int) ([]SyncError, e
 	errors := make([]SyncError, 0, limit)
 	for rows.Next() {
 		var item SyncError
-		if err := rows.Scan(&item.ID, &item.CreatedAt, &item.Message, &item.Detail); err != nil {
+		if err := rows.Scan(&item.ID, &item.Platform, &item.CreatedAt, &item.Message, &item.Detail); err != nil {
 			return nil, err
 		}
 		errors = append(errors, item)
@@ -258,6 +260,7 @@ func (s *Store) DiagnosticsSummary(ctx context.Context) (DiagnosticsSummary, err
 	err := s.db.QueryRowContext(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM rates),
+			(SELECT COUNT(*) FROM platform_rates),
 			(SELECT COUNT(*) FROM api_requests),
 			(SELECT COUNT(*) FROM auth_failures),
 			(SELECT COUNT(*) FROM sync_errors),
@@ -267,6 +270,7 @@ func (s *Store) DiagnosticsSummary(ctx context.Context) (DiagnosticsSummary, err
 			COALESCE((SELECT MAX(created_at) FROM sync_errors), '')
 	`).Scan(
 		&summary.RatesCount,
+		&summary.PlatformRatesCount,
 		&summary.APIRequestsCount,
 		&summary.AuthFailuresCount,
 		&summary.SyncErrorsCount,

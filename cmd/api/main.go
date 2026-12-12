@@ -20,8 +20,10 @@ import (
 	"github.com/LeivSuaxy/toque-api-provider/internal/config"
 	"github.com/LeivSuaxy/toque-api-provider/internal/eltoque"
 	"github.com/LeivSuaxy/toque-api-provider/internal/maintenance"
+	"github.com/LeivSuaxy/toque-api-provider/internal/qvapay"
 	"github.com/LeivSuaxy/toque-api-provider/internal/ratelimit"
 	"github.com/LeivSuaxy/toque-api-provider/internal/rates"
+	"github.com/LeivSuaxy/toque-api-provider/internal/ratesv2"
 	"github.com/LeivSuaxy/toque-api-provider/internal/store"
 	"github.com/LeivSuaxy/toque-api-provider/internal/trace"
 	"github.com/LeivSuaxy/toque-api-provider/internal/web"
@@ -80,6 +82,7 @@ func main() {
 
 	client := eltoque.NewClient(cfg.ElToqueBaseURL, cfg.ElToqueAPIKey)
 	rateService := rates.NewService(database, cfg.SampleSize)
+	rateServiceV2 := ratesv2.NewService(database, cfg.SampleSize, cfg.EnabledPlatforms())
 	authManager := auth.NewManager(database, cfg.APISecretPepper)
 	sessionManager := auth.NewSessionManager(
 		cfg.SuperadminUsername,
@@ -93,6 +96,22 @@ func main() {
 	tracer := trace.New(database, logger, cfg.TrustProxyHeaders)
 
 	collectorRunner := collector.New(client, database, cfg.FetchInterval, cfg.Retention, logger)
+	runners := []collector.Runner{collectorRunner}
+	if cfg.QvaPayEnabled {
+		if cfg.QvaPayAppID == "" || cfg.QvaPayAppSecret == "" {
+			logger.Warn("QvaPay is enabled without app credentials; using the public /p2p/averages endpoint")
+		}
+		qvaPayClient := qvapay.NewClient(cfg.QvaPayBaseURL, cfg.QvaPayAppID, cfg.QvaPayAppSecret)
+		qvaPaySource := collector.NewQvaPaySource(qvaPayClient)
+		runners = append(runners, collector.NewPlatform(
+			qvaPaySource,
+			database,
+			cfg.QvaPayFetchInterval,
+			cfg.Retention,
+			logger,
+		))
+	}
+	collectorGroup := collector.NewGroup(runners...)
 	maintenanceRunner := maintenance.New(
 		database,
 		limiter,
@@ -105,20 +124,21 @@ func main() {
 		Config:    cfg,
 		Store:     database,
 		Rates:     rateService,
+		RatesV2:   rateServiceV2,
 		Auth:      authManager,
 		Sessions:  sessionManager,
 		Limiter:   limiter,
 		Trace:     tracer,
 		Templates: templates,
 		Logger:    logger,
-		Collector: collectorRunner,
+		Collector: collectorGroup,
 	})
 
 	var workers sync.WaitGroup
 	workers.Add(2)
 	go func() {
 		defer workers.Done()
-		collectorRunner.Run(ctx)
+		collectorGroup.Run(ctx)
 	}()
 	go func() {
 		defer workers.Done()

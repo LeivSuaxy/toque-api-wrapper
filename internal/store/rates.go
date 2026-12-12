@@ -201,9 +201,9 @@ func (s *Store) PruneRates(ctx context.Context, cutoffTS int64) (int64, error) {
 
 func (s *Store) InsertSyncError(ctx context.Context, message, detail string) error {
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO sync_errors (message, detail)
-		VALUES (?, ?)
-	`, message, detail)
+		INSERT INTO sync_errors (platform, message, detail)
+		VALUES (?, ?, ?)
+	`, defaultPlatform, message, detail)
 	return err
 }
 
